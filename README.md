@@ -27,7 +27,7 @@ funciona **sin conexión**.
 
 ## Capturas / demo
 
-<img width="1011" height="2048" alt="image" src="https://github.com/user-attachments/assets/4964c6a7-6609-4577-94df-759da2ca5262" />
+<img width="1011" height="1024" alt="image" src="https://github.com/user-attachments/assets/4964c6a7-6609-4577-94df-759da2ca5262" />
 
 
 ## Estructura del proyecto
