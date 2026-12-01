@@ -1,0 +1,855 @@
+package com.shiftmaster.app.ui.calendar
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.outlined.AlarmOff
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.shiftmaster.app.R
+import com.shiftmaster.app.alarm.AlarmPlanner
+import com.shiftmaster.app.data.ShiftAssignment
+import com.shiftmaster.app.data.ShiftType
+import com.shiftmaster.app.ui.CalendarViewMode
+import com.shiftmaster.app.ui.ShiftMasterViewModel
+import com.shiftmaster.app.ui.components.ShiftChip
+import com.shiftmaster.app.ui.components.ShiftColorDot
+import com.shiftmaster.app.ui.components.rememberExactAlarmAllowed
+import com.shiftmaster.app.util.SystemSettings
+import com.shiftmaster.app.util.TimeUtils
+import java.time.LocalDate
+import java.time.YearMonth
+
+/**
+ * Calendario interactivo con dos modos de vista:
+ *
+ *  - **Semana**: rejilla de siete columnas en pantallas anchas o lista vertical de días en estrechas.
+ *  - **Mes**: cuadrícula mensual con un resumen de color por día.
+ *
+ * Además del flujo habitual (tocar un día abre la hoja de asignación), existe el **modo pintar**:
+ * se elige un turno y basta con ir tocando los días para asignarlo (o quitarlo si ya estaba).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Modifier) {
+    val weekStart by viewModel.weekStart.collectAsStateWithLifecycle()
+    val currentMonth by viewModel.currentMonth.collectAsStateWithLifecycle()
+    val viewMode by viewModel.viewMode.collectAsStateWithLifecycle()
+    val shiftTypes by viewModel.shiftTypes.collectAsStateWithLifecycle()
+    val assignments by viewModel.visibleAssignments.collectAsStateWithLifecycle()
+    val exactAlarmsAllowed = rememberExactAlarmAllowed()
+
+    var sheetDate by remember { mutableStateOf<LocalDate?>(null) }
+    var editingAssignment by remember { mutableStateOf<ShiftAssignment?>(null) }
+    var paintMode by rememberSaveable { mutableStateOf(false) }
+    var paintShiftId by rememberSaveable { mutableStateOf<Long?>(null) }
+
+    val shiftsById = remember(shiftTypes) { shiftTypes.associateBy { it.id } }
+    val assignmentsByDay = remember(assignments) { assignments.groupBy { it.epochDay } }
+    val weekDates = remember(weekStart) { TimeUtils.weekDates(weekStart) }
+    val monthDates = remember(currentMonth) { TimeUtils.monthGrid(currentMonth.atDay(1)) }
+    val visibleDates = if (viewMode == CalendarViewMode.MONTH) monthDates else weekDates
+
+    val periodMinutes = remember(visibleDates, assignments, shiftsById, viewMode, currentMonth) {
+        visibleDates.sumOf { date ->
+            if (viewMode == CalendarViewMode.MONTH && YearMonth.from(date) != currentMonth) {
+                return@sumOf 0
+            }
+            assignmentsByDay[date.toEpochDay()].orEmpty().sumOf { assignment ->
+                val shift = shiftsById[assignment.shiftTypeId] ?: return@sumOf 0
+                val start = AlarmPlanner.effectiveStartMinute(shift, assignment)
+                val end = AlarmPlanner.effectiveEndMinute(shift, assignment)
+                if (end <= start) end + 1440 - start else end - start
+            }
+        }
+    }
+
+    val painting = paintMode && paintShiftId != null
+
+    /** Acción al tocar un día: pinta el turno seleccionado o abre la hoja de asignación. */
+    val onDayClick: (LocalDate) -> Unit = { date ->
+        val shiftId = paintShiftId
+        if (paintMode && shiftId != null) {
+            val existing = assignmentsByDay[date.toEpochDay()].orEmpty()
+                .firstOrNull { it.shiftTypeId == shiftId }
+            if (existing != null) {
+                viewModel.removeAssignment(existing, false)
+            } else {
+                viewModel.assignShift(date, shiftId, false)
+            }
+        } else {
+            sheetDate = date
+        }
+    }
+
+    Column(modifier.fillMaxSize()) {
+        TopAppBar(
+            title = {
+                Text(
+                    stringResource(
+                        if (viewMode == CalendarViewMode.MONTH) {
+                            R.string.calendar_title_month
+                        } else {
+                            R.string.calendar_title
+                        },
+                    ),
+                )
+            },
+            actions = {
+                TextButton(onClick = viewModel::goToToday) {
+                    Text(stringResource(R.string.calendar_today))
+                }
+            },
+        )
+
+        if (!exactAlarmsAllowed) {
+            ExactAlarmWarning()
+        }
+
+        CalendarControls(
+            viewMode = viewMode,
+            onViewModeChange = viewModel::setViewMode,
+            paintMode = paintMode,
+            onTogglePaint = {
+                paintMode = !paintMode
+                if (!paintMode) paintShiftId = null
+            },
+        )
+
+        if (paintMode) {
+            if (shiftTypes.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.calendar_paint_no_types),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            } else {
+                PaintPalette(
+                    shiftTypes = shiftTypes,
+                    selectedId = paintShiftId,
+                    onSelect = { id -> paintShiftId = if (paintShiftId == id) null else id },
+                )
+                Text(
+                    text = stringResource(R.string.calendar_paint_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                )
+            }
+        }
+
+        CalendarNavigator(
+            title = if (viewMode == CalendarViewMode.MONTH) {
+                TimeUtils.formatMonthYear(currentMonth.atDay(1))
+            } else {
+                TimeUtils.formatWeekRange(weekStart)
+            },
+            subtitle = stringResource(
+                if (viewMode == CalendarViewMode.MONTH) {
+                    R.string.calendar_month_hours_total
+                } else {
+                    R.string.calendar_hours_total
+                },
+                TimeUtils.formatDuration(periodMinutes),
+            ),
+            prevDescription = stringResource(
+                if (viewMode == CalendarViewMode.MONTH) {
+                    R.string.calendar_prev_month
+                } else {
+                    R.string.calendar_prev_week
+                },
+            ),
+            nextDescription = stringResource(
+                if (viewMode == CalendarViewMode.MONTH) {
+                    R.string.calendar_next_month
+                } else {
+                    R.string.calendar_next_week
+                },
+            ),
+            onPrevious = {
+                if (viewMode == CalendarViewMode.MONTH) viewModel.moveMonth(-1) else viewModel.moveWeek(-1)
+            },
+            onNext = {
+                if (viewMode == CalendarViewMode.MONTH) viewModel.moveMonth(1) else viewModel.moveWeek(1)
+            },
+        )
+
+        when {
+            shiftTypes.isEmpty() -> EmptyState()
+            viewMode == CalendarViewMode.MONTH -> MonthGrid(
+                dates = monthDates,
+                month = currentMonth,
+                assignmentsByDay = assignmentsByDay,
+                shiftsById = shiftsById,
+                paintShiftId = if (painting) paintShiftId else null,
+                onDayClick = onDayClick,
+            )
+            else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val wideLayout = maxWidth >= 720.dp
+                if (wideLayout) {
+                    WideWeekGrid(
+                        weekDates = weekDates,
+                        assignmentsByDay = assignmentsByDay,
+                        shiftsById = shiftsById,
+                        onAddToDay = { sheetDate = it },
+                        onOpenAssignment = { editingAssignment = it },
+                        onDayClick = onDayClick,
+                    )
+                } else {
+                    CompactWeekList(
+                        weekDates = weekDates,
+                        assignmentsByDay = assignmentsByDay,
+                        shiftsById = shiftsById,
+                        onAddToDay = { sheetDate = it },
+                        onOpenAssignment = { editingAssignment = it },
+                        onDayClick = onDayClick,
+                    )
+                }
+            }
+        }
+    }
+
+    sheetDate?.let { date ->
+        AssignmentSheet(
+            date = date,
+            shiftTypes = shiftTypes,
+            assigned = assignmentsByDay[date.toEpochDay()].orEmpty(),
+            shiftsById = shiftsById,
+            onDismiss = { sheetDate = null },
+            onAdd = { shiftTypeId, repeatWeekly ->
+                viewModel.assignShift(date, shiftTypeId, repeatWeekly)
+            },
+            onEdit = { assignment ->
+                sheetDate = null
+                editingAssignment = assignment
+            },
+            onToggleMute = { assignment ->
+                viewModel.updateAssignment(assignment.copy(alarmsMuted = !assignment.alarmsMuted))
+                sheetDate = null
+            },
+            onRemove = { assignment, removePattern ->
+                viewModel.removeAssignment(assignment, removePattern)
+                sheetDate = null
+            },
+        )
+    }
+
+    editingAssignment?.let { assignment ->
+        val shift = shiftsById[assignment.shiftTypeId]
+        if (shift == null) {
+            editingAssignment = null
+        } else {
+            AssignmentEditDialog(
+                assignment = assignment,
+                shift = shift,
+                onDismiss = { editingAssignment = null },
+                onSave = { updated ->
+                    viewModel.updateAssignment(updated)
+                    editingAssignment = null
+                },
+                onRemove = { removePattern ->
+                    viewModel.removeAssignment(assignment, removePattern)
+                    editingAssignment = null
+                },
+            )
+        }
+    }
+}
+
+/** Selector de modo de vista (semana/mes) y conmutador del modo pintar. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CalendarControls(
+    viewMode: CalendarViewMode,
+    onViewModeChange: (CalendarViewMode) -> Unit,
+    paintMode: Boolean,
+    onTogglePaint: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SingleChoiceSegmentedButtonRow {
+            SegmentedButton(
+                selected = viewMode == CalendarViewMode.WEEK,
+                onClick = { onViewModeChange(CalendarViewMode.WEEK) },
+                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                label = { Text(stringResource(R.string.calendar_view_week)) },
+            )
+            SegmentedButton(
+                selected = viewMode == CalendarViewMode.MONTH,
+                onClick = { onViewModeChange(CalendarViewMode.MONTH) },
+                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                label = { Text(stringResource(R.string.calendar_view_month)) },
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        FilterChip(
+            selected = paintMode,
+            onClick = onTogglePaint,
+            label = { Text(stringResource(R.string.calendar_paint)) },
+            leadingIcon = {
+                Icon(
+                    imageVector = if (paintMode) Icons.Filled.Check else Icons.Filled.Edit,
+                    contentDescription = null,
+                    modifier = Modifier.size(FilterChipDefaults.IconSize),
+                )
+            },
+        )
+    }
+}
+
+/** Paleta horizontal para elegir el turno que se va a «pintar» sobre los días. */
+@Composable
+private fun PaintPalette(
+    shiftTypes: List<ShiftType>,
+    selectedId: Long?,
+    onSelect: (Long) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.calendar_paint_pick),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            shiftTypes.forEach { shift ->
+                FilterChip(
+                    selected = shift.id == selectedId,
+                    onClick = { onSelect(shift.id) },
+                    label = { Text(shift.name) },
+                    leadingIcon = { ShiftColorDot(colorArgb = shift.colorArgb, size = 12.dp) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarNavigator(
+    title: String,
+    subtitle: String,
+    prevDescription: String,
+    nextDescription: String,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onPrevious) {
+                Icon(
+                    imageVector = Icons.Filled.ChevronLeft,
+                    contentDescription = prevDescription,
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = onNext) {
+                Icon(
+                    imageVector = Icons.Filled.ChevronRight,
+                    contentDescription = nextDescription,
+                )
+            }
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+}
+
+@Composable
+private fun WideWeekGrid(
+    weekDates: List<LocalDate>,
+    assignmentsByDay: Map<Long, List<ShiftAssignment>>,
+    shiftsById: Map<Long, ShiftType>,
+    onAddToDay: (LocalDate) -> Unit,
+    onOpenAssignment: (ShiftAssignment) -> Unit,
+    onDayClick: (LocalDate) -> Unit,
+) {
+    val today = remember { LocalDate.now() }
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    ) {
+        weekDates.forEach { date ->
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 4.dp),
+            ) {
+                DayHeader(
+                    date = date,
+                    isToday = date == today,
+                    onClick = { onDayClick(date) },
+                )
+                Spacer(Modifier.height(8.dp))
+                assignmentsByDay[date.toEpochDay()].orEmpty().forEach { assignment ->
+                    ShiftChip(
+                        shift = shiftsById[assignment.shiftTypeId],
+                        assignment = assignment,
+                        onClick = { onOpenAssignment(assignment) },
+                        modifier = Modifier.padding(bottom = 6.dp),
+                        showWeekdayHeader = true,
+                    )
+                }
+                OutlinedButton(
+                    onClick = { onAddToDay(date) },
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactWeekList(
+    weekDates: List<LocalDate>,
+    assignmentsByDay: Map<Long, List<ShiftAssignment>>,
+    shiftsById: Map<Long, ShiftType>,
+    onAddToDay: (LocalDate) -> Unit,
+    onOpenAssignment: (ShiftAssignment) -> Unit,
+    onDayClick: (LocalDate) -> Unit,
+) {
+    val today = remember { LocalDate.now() }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 88.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(weekDates, key = { it.toEpochDay() }) { date ->
+            val dayAssignments = assignmentsByDay[date.toEpochDay()].orEmpty()
+            DayCard(
+                date = date,
+                isToday = date == today,
+                assignments = dayAssignments,
+                shiftsById = shiftsById,
+                onAdd = { onAddToDay(date) },
+                onOpenAssignment = onOpenAssignment,
+                onClick = { onDayClick(date) },
+            )
+        }
+    }
+}
+
+/**
+ * Cuadrícula del mes: siete columnas (lunes a domingo) y una fila por semana. Cada celda resume
+ * con barras de color los turnos del día.
+ */
+@Composable
+private fun MonthGrid(
+    dates: List<LocalDate>,
+    month: YearMonth,
+    assignmentsByDay: Map<Long, List<ShiftAssignment>>,
+    shiftsById: Map<Long, ShiftType>,
+    paintShiftId: Long?,
+    onDayClick: (LocalDate) -> Unit,
+) {
+    val today = remember { LocalDate.now() }
+    val weeks = remember(dates) { dates.chunked(7) }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 8.dp)
+            .verticalScroll(rememberScrollState()),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+        ) {
+            (1..7).forEach { dayOfWeek ->
+                Text(
+                    text = TimeUtils.dayLetter(dayOfWeek),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        weeks.forEach { week ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                week.forEach { date ->
+                    MonthCell(
+                        date = date,
+                        inMonth = YearMonth.from(date) == month,
+                        isToday = date == today,
+                        assignments = assignmentsByDay[date.toEpochDay()].orEmpty(),
+                        shiftsById = shiftsById,
+                        paintTarget = paintShiftId != null &&
+                            assignmentsByDay[date.toEpochDay()].orEmpty()
+                                .any { it.shiftTypeId == paintShiftId },
+                        onClick = { onDayClick(date) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(88.dp))
+    }
+}
+
+@Composable
+private fun MonthCell(
+    date: LocalDate,
+    inMonth: Boolean,
+    isToday: Boolean,
+    assignments: List<ShiftAssignment>,
+    shiftsById: Map<Long, ShiftType>,
+    paintTarget: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(8.dp)
+    val cellModifier = modifier
+        .height(72.dp)
+        .then(
+            if (paintTarget || isToday) {
+                Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
+            } else {
+                Modifier
+            },
+        )
+
+    // Día sin turnos: solo el número.
+    if (assignments.isEmpty()) {
+        val container = when {
+            isToday -> MaterialTheme.colorScheme.primaryContainer
+            inMonth -> MaterialTheme.colorScheme.surface
+            else -> MaterialTheme.colorScheme.surfaceVariant
+        }
+        Surface(
+            onClick = onClick,
+            shape = shape,
+            color = container,
+            modifier = cellModifier,
+        ) {
+            Text(
+                text = date.dayOfMonth.toString(),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+                color = when {
+                    isToday -> MaterialTheme.colorScheme.primary
+                    inMonth -> MaterialTheme.colorScheme.onSurface
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.padding(horizontal = 5.dp, vertical = 4.dp),
+            )
+        }
+        return
+    }
+
+    // Día con turnos: toda la celda se pinta con el color del turno y muestra su nombre.
+    val bandColors = assignments.map { assignment ->
+        shiftsById[assignment.shiftTypeId]?.colorArgb?.let { Color(it) } ?: Color(0xFF64748B)
+    }
+    Surface(
+        onClick = onClick,
+        shape = shape,
+        color = Color.Transparent,
+        modifier = cellModifier,
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                assignments.forEachIndexed { index, assignment ->
+                    val background = bandColors[index]
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .background(background),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = shiftsById[assignment.shiftTypeId]?.name
+                                ?: stringResource(R.string.unknown_shift),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = contrastingTextColor(background),
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 2.dp, vertical = 12.dp),
+                        )
+                    }
+                }
+            }
+            Text(
+                text = date.dayOfMonth.toString(),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = contrastingTextColor(bandColors.first()).copy(alpha = 0.85f),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 4.dp, top = 3.dp),
+            )
+        }
+    }
+}
+
+/** Color de texto legible sobre un fondo de color arbitrario. */
+private fun contrastingTextColor(background: Color): Color =
+    if (background.luminance() > 0.5f) Color(0xFF11181C) else Color.White
+
+@Composable
+private fun DayCard(
+    date: LocalDate,
+    isToday: Boolean,
+    assignments: List<ShiftAssignment>,
+    shiftsById: Map<Long, ShiftType>,
+    onAdd: () -> Unit,
+    onOpenAssignment: (ShiftAssignment) -> Unit,
+    onClick: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isToday) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surface
+            },
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isToday) 2.dp else 0.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Column(
+                modifier = Modifier.width(52.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = TimeUtils.dayLetter(date.dayOfWeek.value),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = date.dayOfMonth.toString(),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isToday) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (assignments.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.calendar_no_shifts),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 6.dp),
+                    )
+                } else {
+                    assignments.forEach { assignment ->
+                        ShiftChip(
+                            shift = shiftsById[assignment.shiftTypeId],
+                            assignment = assignment,
+                            onClick = { onOpenAssignment(assignment) },
+                            showWeekdayHeader = true,
+                        )
+                    }
+                }
+            }
+            IconButton(onClick = onAdd) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = stringResource(R.string.calendar_add_shift),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayHeader(date: LocalDate, isToday: Boolean, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = TimeUtils.dayLetter(date.dayOfWeek.value),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .background(
+                    color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                    shape = CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = date.dayOfMonth.toString(),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (isToday) {
+                    MaterialTheme.colorScheme.onPrimary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExactAlarmWarning() {
+    val context = LocalContext.current
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.AlarmOff, contentDescription = null)
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = stringResource(R.string.settings_exact_alarms_desc),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { SystemSettings.openExactAlarmSettings(context) }) {
+                Text(stringResource(R.string.settings_grant))
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyState() {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = stringResource(R.string.calendar_empty_hint),
+            style = MaterialTheme.typography.bodyLarge,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}

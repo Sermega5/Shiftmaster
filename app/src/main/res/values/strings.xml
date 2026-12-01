@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ShiftMaster</string>
+
+    <!-- Navegación principal -->
+    <string name="nav_calendar">Calendario</string>
+    <string name="nav_shifts">Turnos</string>
+    <string name="nav_settings">Ajustes</string>
+
+    <!-- Calendario semanal -->
+    <string name="calendar_title">Calendario semanal</string>
+    <string name="calendar_title_month">Calendario mensual</string>
+    <string name="calendar_view_week">Semana</string>
+    <string name="calendar_view_month">Mes</string>
+    <string name="calendar_today">Hoy</string>
+    <string name="calendar_prev_week">Semana anterior</string>
+    <string name="calendar_next_week">Semana siguiente</string>
+    <string name="calendar_prev_month">Mes anterior</string>
+    <string name="calendar_next_month">Mes siguiente</string>
+    <string name="calendar_no_shifts">Sin turnos asignados</string>
+    <string name="calendar_add_shift">Añadir turno</string>
+    <string name="calendar_week_of">Semana del %1$s al %2$s</string>
+    <string name="calendar_hours_total">Total semanal: %1$s</string>
+    <string name="calendar_month_hours_total">Total mensual: %1$s</string>
+    <string name="calendar_empty_hint">Toca un día para asignar un turno o crea primero un tipo de turno en la pestaña «Turnos».</string>
+
+    <!-- Modo pintar -->
+    <string name="calendar_paint">Pintar</string>
+    <string name="calendar_paint_pick">Elige el turno que quieres pintar:</string>
+    <string name="calendar_paint_hint">Toca los días para asignar el turno seleccionado. Toca otra vez un día para quitárselo.</string>
+    <string name="calendar_paint_no_types">Crea primero un tipo de turno en la pestaña «Turnos».</string>
+
+    <!-- Asignación -->
+    <string name="assign_title">Asignar turno al %1$s</string>
+    <string name="assign_repeat_weekly">Repetir todas las semanas este día</string>
+    <string name="assign_repeat_interval">Repetir cada N semanas</string>
+    <string name="assign_no_shift_types">No hay tipos de turno. Crea uno primero.</string>
+    <string name="assignment_options">Opciones del turno</string>
+    <string name="assignment_custom_hours">Personalizar horario de este día</string>
+    <string name="assignment_disable_alarm">Silenciar la alarma este día</string>
+    <string name="assignment_remove">Quitar del día</string>
+    <string name="assignment_note">Nota</string>
+    <string name="assignment_assigned">Turnos de este día</string>
+    <string name="assignment_add">Añadir turno</string>
+    <string name="assignment_remove_confirm">¿Quitar «%1$s» de este día?</string>
+    <string name="assignment_remove_pattern">Quitar también la repetición semanal</string>
+    <string name="assignment_enable_alarm">Reactivar la alarma este día</string>
+    <string name="assignment_mute_alarm">Silenciar la alarma este día</string>
+    <string name="assignment_save">Guardar cambios</string>
+    <string name="assignment_keep_pattern">Esta ocurrencia forma parte de una repetición semanal.</string>
+    <string name="assignment_end_next_day">termina al día siguiente</string>
+
+    <!-- Turnos -->
+    <string name="shifts_title">Tipos de turno</string>
+    <string name="shifts_new">Nuevo turno</string>
+    <string name="shifts_edit">Editar turno</string>
+    <string name="shifts_empty">Todavía no has creado ningún turno.\nPulsa «+» para crear el primero.</string>
+    <string name="shifts_delete_confirm_title">Eliminar turno</string>
+    <string name="shifts_delete_confirm_text">Se eliminará «%1$s» y todas sus asignaciones y alarmas. Esta acción no se puede deshacer.</string>
+    <string name="shifts_duration">Duración: %1$s</string>
+    <string name="shifts_next_day">termina al día siguiente</string>
+
+    <!-- Editor de turno -->
+    <string name="editor_name">Nombre del turno</string>
+    <string name="editor_name_hint">Mañana, Tarde, Noche…</string>
+    <string name="editor_start">Hora de inicio</string>
+    <string name="editor_end">Hora de fin</string>
+    <string name="editor_color">Color distintivo</string>
+    <string name="editor_alarm_section">Alarma</string>
+    <string name="editor_alarm_enabled">Activar alarma para este turno</string>
+    <string name="editor_alarm_mode">Momento del aviso</string>
+    <string name="editor_alarm_mode_before">Minutos antes del inicio</string>
+    <string name="editor_alarm_mode_fixed">Hora fija</string>
+    <string name="editor_alarm_offset">Aviso previo</string>
+    <string name="editor_alarm_time">Hora de la alarma</string>
+    <string name="editor_alarm_preview">La alarma sonará a las %1$s</string>
+    <string name="editor_sound">Tono de alerta</string>
+    <string name="editor_sound_default">Tono predeterminado</string>
+    <string name="editor_sound_pick">Elegir tono</string>
+    <string name="editor_sound_silent">Solo vibración</string>
+    <string name="editor_vibrate">Vibrar</string>
+    <string name="editor_snooze">Posponer (minutos)</string>
+    <string name="editor_repeat">Repetición semanal</string>
+    <string name="editor_repeat_description">Marca los días en los que este turno se asigna automáticamente cada semana.</string>
+    <string name="editor_save">Guardar</string>
+    <string name="editor_cancel">Cancelar</string>
+    <string name="editor_error_name">Introduce un nombre para el turno</string>
+    <string name="editor_test_alarm">Probar alarma</string>
+    <string name="editor_test_alarm_done">Alarma de prueba lanzada en 3 segundos</string>
+    <string name="editor_minutes">%1$d min</string>
+    <string name="editor_new_title">Nuevo turno</string>
+    <string name="editor_edit_title">Editar turno</string>
+    <string name="editor_delete">Eliminar turno</string>
+
+    <!-- Días de la semana -->
+    <string name="day_mon_short">L</string>
+    <string name="day_tue_short">M</string>
+    <string name="day_wed_short">X</string>
+    <string name="day_thu_short">J</string>
+    <string name="day_fri_short">V</string>
+    <string name="day_sat_short">S</string>
+    <string name="day_sun_short">D</string>
+    <string name="day_mon">Lunes</string>
+    <string name="day_tue">Martes</string>
+    <string name="day_wed">Miércoles</string>
+    <string name="day_thu">Jueves</string>
+    <string name="day_fri">Viernes</string>
+    <string name="day_sat">Sábado</string>
+    <string name="day_sun">Domingo</string>
+
+    <!-- Ajustes -->
+    <string name="settings_title">Ajustes</string>
+    <string name="settings_permissions">Permisos y fiabilidad</string>
+    <string name="settings_notifications">Permiso de notificaciones</string>
+    <string name="settings_notifications_desc">Necesario para mostrar el aviso de alarma.</string>
+    <string name="settings_exact_alarms">Alarmas exactas</string>
+    <string name="settings_exact_alarms_desc">Permite que la alarma suene a la hora exacta, incluso con el dispositivo en reposo.</string>
+    <string name="settings_battery">Optimización de batería</string>
+    <string name="settings_battery_desc">Recomendado desactivarla para esta app para evitar retrasos en las alarmas.</string>
+    <string name="settings_granted">Concedido</string>
+    <string name="settings_denied">No concedido</string>
+    <string name="settings_open">Abrir ajustes</string>
+    <string name="settings_grant">Conceder</string>
+    <string name="settings_schedule">Programación de alarmas</string>
+    <string name="settings_scheduled_count">Alarmas programadas: %1$d</string>
+    <string name="settings_reschedule">Reprogramar todas las alarmas</string>
+    <string name="settings_reschedule_done">Se han reprogramado %1$d alarmas</string>
+    <string name="settings_upcoming">Próximas alarmas</string>
+    <string name="settings_no_upcoming">No hay alarmas próximas.</string>
+    <string name="settings_data">Datos</string>
+    <string name="settings_clear">Borrar todos los datos</string>
+    <string name="settings_clear_confirm">¿Borrar todos los turnos, asignaciones y alarmas? Esta acción no se puede deshacer.</string>
+    <string name="settings_about">Acerca de</string>
+    <string name="settings_version">Versión %1$s (compilación %2$d)</string>
+    <string name="settings_about_desc">ShiftMaster es un calendario de gestión de turnos laborales con alarmas fiables, almacenamiento 100 %% local y sin conexión.</string>
+
+    <!-- Alarma -->
+    <string name="alarm_channel_name">Alarmas de turno</string>
+    <string name="alarm_channel_desc">Avisos sonoros cuando comienza un turno asignado.</string>
+    <string name="alarm_ringing">Alarma de turno</string>
+    <string name="alarm_starts_at">Turno: %1$s · %2$s – %3$s</string>
+    <string name="alarm_stop">Detener</string>
+    <string name="alarm_snooze">Posponer %1$d min</string>
+    <string name="alarm_snoozed">Alarma pospuesta %1$d minutos</string>
+    <string name="alarm_service_running">Alarma activa</string>
+
+    <!-- General -->
+    <string name="action_delete">Eliminar</string>
+    <string name="action_edit">Editar</string>
+    <string name="action_save">Guardar</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_close">Cerrar</string>
+    <string name="action_ok">Aceptar</string>
+    <string name="unknown_shift">Turno eliminado</string>
+</resources>
