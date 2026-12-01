@@ -27,8 +27,8 @@ funciona **sin conexión**.
 
 ## Capturas / demo
 
-> Añade aquí tus capturas de pantalla cuando subas el proyecto a GitHub
-> (por ejemplo `docs/capturas/calendario_mes.png`).
+<img width="1011" height="2048" alt="image" src="https://github.com/user-attachments/assets/4964c6a7-6609-4577-94df-759da2ca5262" />
+
 
 ## Estructura del proyecto
 
